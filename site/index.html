@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+<title>Werner’s Bloodlines — An Archaeology of Natural Hue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/p5@1.11.3/lib/p5.min.js"></script>
+<style>
+  :root {
+    --paper: #f5f1e6;
+    --ink: #28231c;
+    --ink-soft: #6f665a;
+    --rule: rgba(40, 35, 28, 0.28);
+    --card-bg: rgba(250, 247, 239, 0.86);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Cormorant Garamond", Georgia, serif;
+    transition: background 1.4s ease;
+  }
+  body.stripped { --paper: #e9ebee; background: var(--paper); }
+  canvas { display: block; }
+  #stage { position: fixed; inset: 0; }
+
+  header {
+    position: fixed; top: 0; left: 0; right: 0;
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+    padding: 20px 34px 0; z-index: 5; pointer-events: none;
+  }
+  .masthead { max-width: 62vw; }
+  .overline {
+    font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase;
+    color: var(--ink-soft); margin-bottom: 6px;
+  }
+  h1 {
+    font-weight: 600; font-size: clamp(22px, 2.6vw, 34px);
+    letter-spacing: 0.01em; line-height: 1.05;
+  }
+  .subline {
+    font-style: italic; font-size: clamp(13px, 1.2vw, 15.5px);
+    color: var(--ink-soft); margin-top: 5px;
+  }
+  .controls {
+    display: flex; flex-direction: column; align-items: flex-end;
+    gap: 8px; pointer-events: auto; padding-top: 4px;
+  }
+  .ctl {
+    font-family: "Cormorant Garamond", serif;
+    font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase;
+    background: transparent; border: 1px solid var(--rule); color: var(--ink);
+    padding: 7px 14px; cursor: pointer; border-radius: 2px;
+    transition: background 0.35s ease, color 0.35s ease, border-color 0.35s ease;
+  }
+  .ctl:hover { border-color: var(--ink); }
+  .ctl.primary.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .ctl.quiet { border: none; padding: 4px 2px; color: var(--ink-soft); }
+  .ctl.quiet:hover { color: var(--ink); }
+
+  /* ---- index bar: museum-drawer labels ---- */
+  #index {
+    order: 3; flex-basis: 100%; pointer-events: auto;
+    margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rule);
+    font-family: "Space Mono", monospace; font-size: 10px;
+    letter-spacing: 0.16em; text-transform: uppercase;
+  }
+  .idx-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+  .idx-row + .idx-row { margin-top: 7px; }
+  .idx-label { color: var(--ink-soft); width: 64px; flex: none; }
+  .idx-sep { color: var(--rule); }
+  #index button {
+    font: inherit; letter-spacing: inherit; text-transform: inherit;
+    background: none; border: none; padding: 2px 0; cursor: pointer;
+    color: var(--ink-soft); border-bottom: 1px solid transparent;
+    transition: color 0.25s ease, border-color 0.25s ease;
+  }
+  #index button:hover { color: var(--ink); }
+  #index button.on { color: var(--ink); border-bottom-color: var(--ink); }
+  .fam button { font-size: 9.5px; }
+
+  #pager {
+    position: fixed; right: 34px; bottom: 30px; z-index: 5;
+    display: flex; align-items: center; gap: 14px;
+    font-family: "Space Mono", monospace; font-size: 10px;
+    letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-soft);
+  }
+  #pager.hidden { display: none; }
+  #pager button {
+    font: inherit; letter-spacing: inherit; text-transform: inherit;
+    background: none; border: 1px solid var(--rule); color: var(--ink);
+    padding: 5px 11px; cursor: pointer; border-radius: 2px;
+  }
+  #pager button:hover { border-color: var(--ink); }
+
+  #hint {
+    position: fixed; left: 34px; bottom: 20px; z-index: 5;
+    font-style: italic; font-size: 13.5px; color: var(--ink-soft);
+    max-width: 46ch; pointer-events: none; transition: opacity 1.2s ease;
+  }
+
+  .card {
+    position: fixed; right: 28px; top: 190px; width: 330px; z-index: 6;
+    background: var(--card-bg);
+    -webkit-backdrop-filter: blur(14px) saturate(1.15);
+    backdrop-filter: blur(14px) saturate(1.15);
+    border: 1px solid var(--rule); border-radius: 3px;
+    box-shadow: 0 22px 60px -24px rgba(35, 28, 18, 0.4);
+    padding: 20px 22px 18px;
+    opacity: 0; transform: translateX(14px); pointer-events: none;
+    transition: opacity 0.5s ease, transform 0.5s ease;
+    max-height: calc(100vh - 260px); overflow-y: auto;
+  }
+  .card.show { opacity: 1; transform: translateX(0); pointer-events: auto; }
+  .card .overline { margin-bottom: 8px; }
+  .card h2 { font-size: 27px; font-weight: 600; line-height: 1.05; }
+  .hexrow { display: flex; align-items: center; gap: 9px; margin: 10px 0 4px; }
+  .hexrow .chip { width: 15px; height: 15px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.25); }
+  .hexrow code, .mixline code {
+    font-family: "Space Mono", monospace; font-size: 12px; color: var(--ink-soft);
+  }
+  .quote { font-style: italic; font-size: 15.5px; line-height: 1.5; margin: 10px 0 2px; }
+  .ing {
+    font-style: italic; background: none; border: none; padding: 0;
+    border-bottom: 1px solid rgba(40,35,28,0.5); cursor: pointer;
+    font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .ing i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,0.25); }
+  .ing.ghost { border-bottom-style: dashed; border-bottom-color: rgba(40,35,28,0.35); color: var(--ink-soft); cursor: default; }
+  .ing:not(.ghost):hover { background: var(--ink); color: var(--paper); }
+  .blend { display: flex; align-items: center; gap: 10px; margin: 14px 0 2px; }
+  .drop {
+    width: 21px; height: 21px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.25);
+    box-shadow: 0 2px 5px rgba(30,25,15,0.25); padding: 0; cursor: pointer;
+  }
+  .drop.ghost { background: transparent !important; border: 1.5px dashed rgba(40,35,28,0.5); box-shadow: none; cursor: default; }
+  .blend .arrow { color: var(--ink-soft); font-size: 15px; }
+  .pool {
+    width: 42px; height: 42px; border-radius: 50%;
+    border: 1px solid rgba(0,0,0,0.25);
+    box-shadow: inset 0 0 12px rgba(255,255,255,0.35), 0 3px 8px rgba(30,25,15,0.2);
+    transition: background-color 1.1s ease;
+  }
+  .blendcap { font-size: 11px; font-style: italic; color: var(--ink-soft); margin: 3px 0 0 0; }
+  .mixline { margin-top: 6px; }
+  .notes { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  .notes .overline { margin-bottom: 8px; }
+  .nrow { display: flex; gap: 10px; margin: 6px 0; font-size: 14.5px; }
+  .nrow .k {
+    flex: none; width: 74px; font-size: 9.5px; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--ink-soft); padding-top: 4px;
+  }
+  .nrow .v { font-style: italic; line-height: 1.35; }
+  .nrow .v.none { color: var(--ink-soft); font-family: "Space Mono", monospace; font-style: normal; font-size: 10.5px; padding-top: 3px; }
+  .elsewhere { font-family: "Space Mono", monospace; font-size: 10px; letter-spacing: 0.1em; color: var(--ink-soft); margin: 2px 0 4px; }
+  .nrow .v.alive { text-decoration: underline; text-decoration-color: rgba(40,35,28,0.55); text-underline-offset: 3px; }
+  .cardhint { font-size: 12.5px; font-style: italic; color: var(--ink-soft); margin-top: 13px; }
+  .redacted { font-family: "Space Mono", monospace; font-size: 26px; margin: 12px 0 8px; }
+  .redline { font-style: italic; color: var(--ink-soft); font-size: 14.5px; }
+
+  #veil {
+    position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+    background: rgba(245, 241, 230, 0.45);
+    -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px);
+    transition: opacity 0.8s ease; cursor: pointer;
+  }
+  #veil.gone { opacity: 0; pointer-events: none; }
+  .veilcard {
+    background: var(--paper); border: 1px solid var(--rule); border-radius: 3px;
+    box-shadow: 0 30px 80px -30px rgba(35, 28, 18, 0.45);
+    padding: 34px 40px; max-width: 480px; text-align: center;
+  }
+  .veilcard h2 { font-size: 30px; font-weight: 600; line-height: 1.1; margin: 8px 0 12px; }
+  .veilcard p { font-style: italic; font-size: 15.5px; line-height: 1.55; color: var(--ink-soft); }
+  .veilcard .begin {
+    margin-top: 20px; font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase;
+    color: var(--ink);
+  }
+
+  @media (max-width: 760px) {
+    header { flex-direction: column; padding: 16px 20px 0; }
+    .masthead { max-width: 100%; }
+    .controls { flex-direction: row; margin-top: 10px; }
+    .card { left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 46vh; }
+    #hint { display: none; }
+    #index { margin-top: 10px; }
+    .idx-label { width: 100%; }
+    #pager { right: 12px; bottom: 12px; }
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<header>
+  <div class="masthead">
+    <div class="overline">An interactive reading · Werner’s Nomenclature of Colours · 1814</div>
+    <h1>Werner’s Bloodlines: An Archaeology of Natural Hue</h1>
+    <div class="subline">Before colour learned to be a number, it was a gull’s breast, an amethyst, a rose.</div>
+  </div>
+  <div class="controls">
+    <button class="ctl quiet" id="btn-sound">Sound · On</button>
+    <button class="ctl primary" id="btn-strip">Strip the names</button>
+  </div>
+  <nav id="index" aria-label="Index of plates">
+    <div class="idx-row">
+      <span class="idx-label">Index</span>
+      <button data-view="ten">The Ten Witnesses</button>
+      <button data-view="all">All 110</button>
+      <span class="idx-sep">/</span>
+      <button data-view="kingdom" data-key="animal">Animal</button>
+      <button data-view="kingdom" data-key="vegetable">Vegetable</button>
+      <button data-view="kingdom" data-key="mineral">Mineral</button>
+      <span class="idx-sep">/</span>
+      <button data-view="random">At random</button>
+    </div>
+    <div class="idx-row fam">
+      <span class="idx-label">Families</span>
+      <button data-view="family" data-key="Whites">Whites</button>
+      <button data-view="family" data-key="Greys">Greys</button>
+      <button data-view="family" data-key="Blacks">Blacks</button>
+      <button data-view="family" data-key="Blues">Blues</button>
+      <button data-view="family" data-key="Purples">Purples</button>
+      <button data-view="family" data-key="Greens">Greens</button>
+      <button data-view="family" data-key="Yellows">Yellows</button>
+      <button data-view="family" data-key="Oranges">Oranges</button>
+      <button data-view="family" data-key="Reds">Reds</button>
+      <button data-view="family" data-key="Browns">Browns</button>
+    </div>
+  </nav>
+</header>
+
+<div id="pager" class="hidden">
+  <button id="prev" aria-label="Previous plate">‹</button>
+  <span id="plate-label"></span>
+  <button id="next" aria-label="Next plate">›</button>
+</div>
+
+<div id="hint">Touch a colour to wake its witness — the gull calls, the crystal turns in the light, the rose unfurls.</div>
+
+<aside class="card" id="card"></aside>
+
+<div id="veil">
+  <div class="veilcard">
+    <div class="overline">110 specimens · ten to a plate · after Werner &amp; Syme</div>
+    <h2>Every colour remembers</h2>
+    <p>Each swatch in this book was once witnessed by a living thing — a gull’s breast, a sapphire, a jasmine bloom. Thin ink threads run from every colour back to the colours it was mixed from. Open the index to read the plates by kingdom, by family, or at random.</p>
+    <div class="begin">Touch anywhere to begin — sound awakens with your first touch</div>
+  </div>
+</div>
+
+
+  <!-- VIDEO PLACEHOLDER: unlisted YouTube/Vimeo link will be embedded here and in the README -->
+  <aside id="video-placeholder" style="position:fixed;right:12px;bottom:44px;z-index:50;max-width:240px;padding:8px 12px;border:1px dashed currentColor;border-radius:6px;background:rgba(255,255,255,.85);font:12px/1.5 system-ui,sans-serif;opacity:.85">
+    <strong>Video — coming soon</strong><br>
+    An unlisted demo video (YouTube/Vimeo) will be embedded here.
+  </aside>
+<script src="werner-data.js"></script>
+<script src="sketch.js"></script>
+</body>
+</html>

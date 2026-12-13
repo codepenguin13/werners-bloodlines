@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Color Translator — Tangerine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Noto+Sans+KR:wght@400;700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#111; --tang:#D17C3F; --red:#d6202b; --blue:#1f4fd8; --yellow:#f2c200; --grey:#D9D9D9; }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{width:100%;height:100%;overflow:hidden;background:#fff;}
+  body{font-family:'Space Mono',monospace;color:var(--ink);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;}
+
+  #board{position:fixed;inset:0;z-index:2;transform-origin:0 0;pointer-events:none;}
+
+  /* ---------- device (board coords, centered by JS transform) ---------- */
+  #device{position:absolute;left:0;top:0;width:380px;height:380px;background:#111;border-radius:50%;
+    transform:translate(800px,500px) translate(-50%,-50%) scale(1);transition:transform .9s cubic-bezier(.6,.05,.25,1);pointer-events:auto;}
+  #screen{position:absolute;left:102px;top:102px;width:176px;height:176px;border-radius:20px;overflow:hidden;background:#050505;}
+  #camWrap{position:absolute;inset:0;}
+  #camWrap video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.01;}
+  #camWrap canvas{position:absolute;inset:0;width:100%;height:100%;}
+  #camWrap .cross{position:absolute;inset:0;}
+  #camWrap .cross .box{position:absolute;left:50%;top:50%;width:40%;height:40%;transform:translate(-50%,-50%);border:2px solid rgba(255,255,255,.92);border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.4);}
+  #screenMsg{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+  #screenMsg span{font-family:'Space Mono',monospace;font-weight:700;letter-spacing:.14em;color:#fff;text-align:center;
+    text-shadow:0 2px 8px rgba(0,0,0,.9);opacity:0;transition:opacity .3s;}
+  #screenMsg span.show{opacity:1;}
+
+  #btnRow{position:absolute;left:0;right:0;top:296px;height:74px;display:flex;justify-content:center;align-items:flex-start;gap:18px;}
+  .dbtn{display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;background:none;border:none;padding:0;}
+  .dbtn .lab{font-family:'Space Mono',monospace;font-size:8px;letter-spacing:.14em;color:#fff;opacity:.85;}
+  .dbtn:active{transform:translateY(2px);}
+  .dbtn.disabled{cursor:default;opacity:.4;}
+  .sh-retake{width:30px;height:30px;background:var(--blue);border-radius:4px;}
+  .sh-shutter{width:50px;height:50px;background:var(--red);border-radius:50%;margin-top:-8px;}
+  .sh-cam{width:0;height:0;border-left:18px solid transparent;border-right:18px solid transparent;border-bottom:31px solid var(--yellow);}
+
+  /* ---------- columns ---------- */
+  #colsWrap{position:absolute;left:40px;top:300px;width:1520px;height:664px;display:flex;gap:44px;}
+  .col{flex:1;display:flex;flex-direction:column;align-items:center;opacity:0;transform:translateY(16px);transition:opacity .6s ease,transform .6s ease;}
+  .col.on{opacity:1;transform:none;}
+  .col-lab{display:flex;align-items:center;gap:8px;font-family:'Space Mono',monospace;font-size:13px;letter-spacing:.32em;color:var(--ink);height:20px;}
+  .col-lab .mk{display:inline-block;}
+  .mk-red-sq{width:12px;height:12px;background:var(--red);}
+  .mk-blue-ci{width:12px;height:12px;background:var(--blue);border-radius:50%;}
+  .mk-blk-sq{width:12px;height:12px;background:#111;}
+  .col-body{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:26px;}
+
+  /* KOREAN ring */
+  #koreanBody svg text{font-family:'Noto Sans KR',sans-serif;}
+  .kc{transition:fill .4s;}
+  .kc.chosen{animation:softpulse 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center;}
+  @keyframes softpulse{0%,100%{transform:scale(1);opacity:1;}50%{transform:scale(1.35);opacity:.65;}}
+  .krl{fill:#b8b8b8;font-size:4.6px;}
+  .kfl{fill:#777;font-size:8.5px;letter-spacing:.08em;}
+  #kCenterName{font-size:42px;font-weight:900;}
+  #kCenterHan{font-size:19px;fill:#333;font-weight:400;}
+  #kCenterCap{font-size:8px;fill:#9a9a9a;letter-spacing:.02em;}
+
+  /* WERNER */
+  #wStripWrap{display:flex;gap:5px;align-items:flex-start;justify-content:center;height:250px;}
+  .strip{display:flex;flex-direction:column;gap:3px;flex:1;max-width:44px;}
+  .chip{width:100%;height:11px;background:var(--grey);border-radius:7px;box-shadow:0 0 5px 1px rgba(0,0,0,.10);}
+  .chip.hi{animation:chippulse 2.4s ease-in-out infinite;}
+  @keyframes chippulse{0%,100%{transform:scale(1);filter:brightness(1);}50%{transform:scale(1.09);filter:brightness(1.18);}}
+  #wName{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:34px;color:#111;margin-top:26px;text-align:center;line-height:1;}
+  #wSub{font-family:'Space Mono',monospace;font-size:11px;color:#666;margin-top:8px;letter-spacing:.05em;}
+  #witnessRow{display:flex;justify-content:center;gap:34px;margin-top:28px;}
+  .wit{display:flex;flex-direction:column;align-items:center;width:132px;}
+  .wit .shape{position:relative;margin-bottom:24px;}
+  .wit .txt{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:12px;line-height:1.25;color:#222;text-align:center;}
+  .half-yellow{width:70px;height:35px;background:var(--yellow);border-radius:70px 70px 0 0;clip-path:inset(0 0 50% 0);}
+  .quarter-blue{width:52px;height:52px;background:var(--blue);border-radius:0 52px 0 0;clip-path:polygon(0 0,100% 0,0 100%);}
+  .wit .shape svg{position:absolute;left:0;top:0;}
+
+  /* MACHINE */
+  #mGrid{display:grid;grid-template-columns:repeat(16,1fr);grid-template-rows:repeat(16,1fr);width:322px;height:322px;gap:1px;background:#fff;}
+  .cell{background:var(--grey);}
+  .cell.chosen{animation:chippulse 2.4s ease-in-out infinite;}
+  #mHex{font-family:'Space Mono',monospace;font-size:20px;letter-spacing:.04em;color:#111;margin-top:26px;}
+  #mBars{display:flex;flex-direction:column;gap:6px;margin-top:12px;align-items:center;}
+  .rgb{display:flex;align-items:center;gap:8px;}
+  .rgb .ch{width:10px;font-size:10px;color:#9a9a9a;}
+  .rgb .track{width:150px;height:7px;background:#ececec;position:relative;}
+  .rgb .bar{position:absolute;left:0;top:0;bottom:0;}
+  .rgb .num{width:26px;text-align:right;font-size:10px;color:#111;}
+
+  #espBtn{position:fixed;right:16px;bottom:14px;z-index:40;display:flex;align-items:center;gap:7px;background:none;border:none;cursor:pointer;padding:2px;font-family:'Space Mono',monospace;font-size:9px;letter-spacing:.14em;color:#111;}
+  #espBtn[hidden]{display:none;}
+  #espBtn .dot{width:14px;height:14px;border:2px solid #111;border-radius:50%;background:transparent;transition:background .3s;}
+  #espBtn.on .dot{background:#111;}
+  #testBtn{position:fixed;left:16px;bottom:14px;z-index:40;display:flex;flex-direction:column;align-items:flex-start;gap:8px;background:none;border:none;padding:2px;font-family:'Space Mono',monospace;font-size:9px;letter-spacing:.14em;color:#111;}
+  #testBtn .tlab{letter-spacing:.14em;color:#111;}
+  #testBtn .trow{display:flex;align-items:center;gap:16px;}
+  .tsq{display:flex;align-items:center;gap:7px;background:none;border:none;cursor:pointer;padding:0;font-family:'Space Mono',monospace;font-size:9px;letter-spacing:.14em;color:#111;}
+  .tsq .sq{width:36px;height:36px;border:2px solid #111;box-sizing:border-box;}
+  .tsq:active{transform:translateY(2px);}
+  #statusPill{position:fixed;left:50%;top:14px;transform:translateX(-50%) translateY(-6px);z-index:40;font-size:9px;letter-spacing:.2em;    color:#fff;background:#111;padding:5px 13px;border-radius:20px;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;}
+  #statusPill.show{opacity:1;transform:translateX(-50%);}
+  #flash{position:fixed;inset:0;z-index:50;background:#fff;opacity:0;pointer-events:none;}
+</style>
+</head>
+<body>
+  <div id="board">
+    <div id="colsWrap">
+      <div class="col" id="col-korean">
+        <div class="col-lab"><span class="mk mk-red-sq"></span>KOREAN</div>
+        <div class="col-body" id="koreanBody"></div>
+      </div>
+      <div class="col" id="col-werner">
+        <div class="col-lab"><span class="mk mk-blue-ci"></span>WERNER</div>
+        <div class="col-body" id="wernerBody"></div>
+      </div>
+      <div class="col" id="col-machine">
+        <div class="col-lab"><span class="mk mk-blk-sq"></span>MACHINE</div>
+        <div class="col-body" id="machineBody"></div>
+      </div>
+    </div>
+
+    <div id="device">
+      <div id="screen">
+        <div id="camWrap"><canvas id="vf"></canvas><div class="cross"><span class="box"></span></div></div>
+        <div id="screenMsg"><span id="screenMsgText"></span></div>
+      </div>
+      <div id="btnRow">
+        <button class="dbtn disabled" id="retakeBtn"><span class="sh-retake"></span><span class="lab">RETAKE</span></button>
+        <button class="dbtn" id="shutterBtn"><span class="sh-shutter"></span><span class="lab">SHUTTER</span></button>
+        <button class="dbtn" id="camBtn"><span class="sh-cam"></span><span class="lab">CAM</span></button>
+      </div>
+    </div>
+  </div>
+  <div id="statusPill"></div>
+  <button id="espBtn" hidden><span class="dot"></span><span id="espLabel">LINK ESP32</span></button>
+  <div id="testBtn">
+    <span class="tlab">TEST · NO CAMERA</span>
+    <div class="trow">
+      <button class="tsq" id="testTang"><span class="sq" style="background:#F5A15E"></span><span>07 TANGERINE</span></button>
+      <button class="tsq" id="testGreen"><span class="sq" style="background:#4C8F1E"></span><span>08 GREEN BAG</span></button>
+    </div>
+  </div>
+  <div id="flash"></div>
+
+<script>
+/* ------------------------------------------------------------------ *
+ *  OBJECTS: tangerine (first) + jalapeño bag green (second)
+ * ------------------------------------------------------------------ */
+const OBJECTS = [
+  {
+    item: "tangerine", label: "TANGERINE", ref: "#D17C3F",
+    werner: "Orpiment Orange", num: 78, hex: "#D17C3F", chip: 78,
+    animal: "The Neck Ruff of the Golden Pheasant. Belly of the Warty Newt.", animalSvg: "pheasant",
+    vegetable: "Indian Cress.", vegetableSvg: "nasturtium",
+    mineral: null,
+    korean: "귤색",
+    note: "귤껍질의 빛깔과 같이 붉은빛을 띤 누런색 (표준국어대사전)"
+  },
+  {
+    item: "jalapeño bag green", label: "GREEN BAG", ref: "#4C8F1E",
+    werner: "Grass Green", num: 54, hex: "#7D8C55", chip: 54,
+    animal: "Scarabœus Nobilis.", animalSvg: "beetle",
+    vegetable: "General Appearance of Grass Fields. Sweet Sugar Pear", vegetableSvg: "grassPear",
+    mineral: "Uran Mica."
+  }
+];
+
+/* tune this: max Euclidean RGB distance (0..~441) to still be considered an object */
+const MATCH_THRESHOLD = 85;
+const CAL_KEY = "colorTranslator.cal.objects";
+
+/* ---------- colour utils ---------- */
+function hexToRgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function rgbToHex(r, g, b) { return "#" + [r, g, b].map(v => v.toString(16).padStart(2, "0")).join("").toUpperCase(); }
+function objRef(i) { return cal[i] || OBJECTS[i].ref; }
+function dist(a, r, g, b) { return Math.sqrt((a[0] - r) ** 2 + (a[1] - g) ** 2 + (a[2] - b) ** 2); }
+function findClosestObject(r, g, b) {
+  let best = -1, bd = 1e9;
+  OBJECTS.forEach((o, i) => { const d = dist(hexToRgb(objRef(i)), r, g, b); if (d < bd) { bd = d; best = i; } });
+  return bd <= MATCH_THRESHOLD ? best : -1;
+}
+function hslToRgb(h, s, l) {
+  h /= 360; let r, g, b;
+  if (s === 0) { r = g = b = l; }
+  else { const f = (p, q, t) => { if (t < 0) t += 1; if (t > 1) t -= 1; if (t < 1 / 6) return p + (q - p) * 6 * t; if (t < 1 / 2) return q; if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6; return p; };
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; r = f(p, q, h + 1 / 3); g = f(p, q, h); b = f(p, q, h - 1 / 3); }
+  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+}
+
+/* ---------- data: 90 Korean traditional colours (5 families) ---------- */
+const KOREAN = [{"f":"적색계","c":[{"n":"적색","han":"赤色","h":"#E66552"},{"n":"홍색","han":"紅色","h":"#E35E7A"},{"n":"적토색","han":"赤土色","h":"#B25A4D"},{"n":"휴색","han":"髹色","h":"#7E4F48"},{"n":"갈색","han":"褐色","h":"#B38A6F"},{"n":"호박색","han":"琥珀色","h":"#DDA25F"},{"n":"추향색","han":"秋香色","h":"#D7A680"},{"n":"육색","han":"肉色","h":"#DA8F6E"},{"n":"주색","han":"朱色","h":"#EC916E"},{"n":"주홍색","han":"朱紅色","h":"#F28E8B"},{"n":"담주색","han":"淡朱色","h":"#FBCD98"},{"n":"진홍색","han":"眞紅色","h":"#A17582"},{"n":"선홍색","han":"鮮紅色","h":"#DB6EAC"},{"n":"연지색","han":"臙脂色","h":"#DB718E"},{"n":"훈색","han":"纁色","h":"#E28EA8"},{"n":"진분홍색","han":"眞粉紅色","h":"#E78FC3"},{"n":"분홍색","han":"粉紅色","h":"#F7D8E1"},{"n":"연분홍색","han":"軟粉紅色","h":"#F6DAE1"},{"n":"장단색","han":"長丹色","h":"#D66A52"},{"n":"석간주색","han":"石間硃色","h":"#A46849"},{"n":"흑홍색","han":"黑紅色","h":"#B38492"}]},{"f":"무채색계","c":[{"n":"유백색","han":"乳白色","h":"#F1EDD4"},{"n":"지백색","han":"紙白色","h":"#F3EEDA"},{"n":"소색","han":"素色","h":"#EADCBF"},{"n":"백색","han":"白色","h":"#FCFDF8"},{"n":"흑색","han":"黑色","h":"#0A0A0A"},{"n":"회색","han":"灰色","h":"#89877D"},{"n":"구색","han":"鳩色","h":"#BCBDB9"},{"n":"치색","han":"緇色","h":"#595750"},{"n":"연지회색","han":"臙脂灰色","h":"#76676F"},{"n":"설백색","han":"雪白色","h":"#F5F9F0"}]},{"f":"황색계","c":[{"n":"황색","han":"黃色","h":"#F7E853"},{"n":"유황색","han":"硫黃色","h":"#EDC96A"},{"n":"명황색","han":"明黃色","h":"#DEE83B"},{"n":"담황색","han":"淡黃色","h":"#FEFED3"},{"n":"송화색","han":"松花色","h":"#F9FA92"},{"n":"자황색","han":"雌黃色","h":"#E9D050"},{"n":"행황색","han":"杏黃色","h":"#F5AF5E"},{"n":"두록색","han":"豆綠色","h":"#EBDA90"},{"n":"적황색","han":"赤黃色","h":"#F29C42"},{"n":"토황색","han":"土黃色","h":"#B97837"},{"n":"지황색","han":"芝黃色","h":"#E5DA61"},{"n":"토색","han":"土色","h":"#976E39"},{"n":"치자색","han":"梔子色","h":"#F2DF61"},{"n":"홍황색","han":"紅黃色","h":"#E0A58D"},{"n":"자황색","han":"紫黃色","h":"#B99C78"},{"n":"금색","han":"金色","h":"#F5BA33"}]},{"f":"청록색계","c":[{"n":"연두색","han":"軟豆色","h":"#CDE977"},{"n":"춘유록색","han":"春柳綠色","h":"#EBF5A3"},{"n":"청록색","han":"靑綠色","h":"#16896F"},{"n":"진초록색","han":"眞草綠色","h":"#2A895F"},{"n":"초록색","han":"草綠色","h":"#509E44"},{"n":"흑록색","han":"黑綠色","h":"#315345"},{"n":"비색","han":"翡色","h":"#7BC9B2"},{"n":"옥색","han":"玉色","h":"#A6E5DD"},{"n":"삼청색","han":"三靑色","h":"#464D97"},{"n":"뇌록색","han":"磊綠色","h":"#246359"},{"n":"양록색","han":"洋綠色","h":"#33B072"},{"n":"하엽색","han":"荷葉色","h":"#2F4327"},{"n":"흑청색","han":"黑靑色","h":"#62697C"},{"n":"청벽색","han":"靑碧色","h":"#6F8CB1"},{"n":"청색","han":"靑色","h":"#1E2B66"},{"n":"벽색","han":"碧色","h":"#357DC8"},{"n":"천청색","han":"天靑色","h":"#7DB3DB"},{"n":"담청색","han":"淡靑色","h":"#3D7AA1"},{"n":"취람색","han":"翠藍色","h":"#62C3B5"},{"n":"양람색","han":"洋藍色","h":"#705DA6"},{"n":"벽청색","han":"碧靑色","h":"#425D99"},{"n":"청현색","han":"靑玄色","h":"#2F3F5E"},{"n":"감색","han":"紺色","h":"#232D4E"},{"n":"남색","han":"藍色","h":"#352452"},{"n":"연람색","han":"軟藍色","h":"#553873"},{"n":"벽람색","han":"碧藍色","h":"#696998"},{"n":"숙람색","han":"熟藍色","h":"#453453"},{"n":"군청색","han":"群靑色","h":"#29295E"},{"n":"녹색","han":"綠色","h":"#4C7C3F"},{"n":"명록색","han":"明綠色","h":"#41AA51"},{"n":"유록색","han":"柳綠色","h":"#4E9040"},{"n":"유청색","han":"柳靑色","h":"#659C37"}]},{"f":"자색계","c":[{"n":"자색","han":"紫色","h":"#823F58"},{"n":"자주색","han":"紫朱色","h":"#954168"},{"n":"보라색","han":"甫羅色","h":"#AD52A0"},{"n":"홍람색","han":"紅藍色","h":"#80558D"},{"n":"포도색","han":"葡萄色","h":"#67415D"},{"n":"청자색","han":"靑磁色","h":"#66409B"},{"n":"벽자색","han":"碧紫色","h":"#9FAFDB"},{"n":"회보라색","han":"灰甫羅色","h":"#BDA8D2"},{"n":"담자색","han":"淡紫色","h":"#C0AFBF"},{"n":"다자색","han":"茶紫色","h":"#544038"},{"n":"적자색","han":"赤紫色","h":"#D28B9C"}]}];
+
+/* ---------- data: 110 Werner colours (10 families, Whites→Browns) ---------- */
+const WERNER = [{"id":1,"g":"Whites","n":"Snow White","h":"#f1e9cd"},{"id":2,"g":"Whites","n":"Reddish White","h":"#f2e7cf"},{"id":3,"g":"Whites","n":"Purplish White","h":"#ece6d0"},{"id":4,"g":"Whites","n":"Yellowish White","h":"#f2eacc"},{"id":5,"g":"Whites","n":"Orange coloured White","h":"#f3e9ca"},{"id":6,"g":"Whites","n":"Greenish White","h":"#f2ebcd"},{"id":7,"g":"Whites","n":"Skimmed milk White","h":"#e6e1c9"},{"id":8,"g":"Whites","n":"Greyish White","h":"#e2ddc6"},{"id":9,"g":"Greys","n":"Ash Grey","h":"#cbc8b7"},{"id":10,"g":"Greys","n":"Smoke Grey","h":"#bfbbb0"},{"id":11,"g":"Greys","n":"French Grey","h":"#bebeb3"},{"id":12,"g":"Greys","n":"Pearl Grey","h":"#b7b5ac"},{"id":13,"g":"Greys","n":"Yellowish Grey","h":"#bab191"},{"id":14,"g":"Greys","n":"Bluish Grey","h":"#9c9d9a"},{"id":15,"g":"Greys","n":"Greenish Grey","h":"#8a8d84"},{"id":16,"g":"Greys","n":"Blackish Grey","h":"#5b5c61"},{"id":17,"g":"Blacks","n":"Greyish Black","h":"#555152"},{"id":18,"g":"Blacks","n":"Bluish Black","h":"#413f44"},{"id":19,"g":"Blacks","n":"Greenish Black","h":"#454445"},{"id":20,"g":"Blacks","n":"Pitch or Brownish Black","h":"#423937"},{"id":21,"g":"Blacks","n":"Reddish Black","h":"#433635"},{"id":22,"g":"Blacks","n":"Ink Black","h":"#252024"},{"id":23,"g":"Blacks","n":"Velvet Black","h":"#241f20"},{"id":24,"g":"Blues","n":"Scotch Blue","h":"#281f3f"},{"id":25,"g":"Blues","n":"Prussian Blue","h":"#1c1949"},{"id":26,"g":"Blues","n":"Indigo Blue","h":"#4f638d"},{"id":27,"g":"Blues","n":"China Blue","h":"#383867"},{"id":28,"g":"Blues","n":"Azure Blue","h":"#5c6b8f"},{"id":29,"g":"Blues","n":"Ultramarine Blue","h":"#657abb"},{"id":30,"g":"Blues","n":"Flax-Flower Blue","h":"#6f88af"},{"id":31,"g":"Blues","n":"Berlin Blue","h":"#7994b5"},{"id":32,"g":"Blues","n":"Verditter Blue","h":"#6fb5a8"},{"id":33,"g":"Blues","n":"Greenish Blue","h":"#719ba2"},{"id":34,"g":"Blues","n":"Greyish Blue","h":"#8aa1a6"},{"id":35,"g":"Purples","n":"Bluish Lilac Purple","h":"#d0d5d3"},{"id":36,"g":"Purples","n":"Bluish Purple","h":"#8590ae"},{"id":37,"g":"Purples","n":"Violet Purple","h":"#3a2f52"},{"id":38,"g":"Purples","n":"Pansy Purple","h":"#39334a"},{"id":39,"g":"Purples","n":"Campanula Purple","h":"#6c6d94"},{"id":40,"g":"Purples","n":"Imperial Purple","h":"#584c77"},{"id":41,"g":"Purples","n":"Auricula Purple","h":"#533552"},{"id":42,"g":"Purples","n":"Plum Purple","h":"#463759"},{"id":43,"g":"Purples","n":"Red Lilac Purple","h":"#bfbac0"},{"id":44,"g":"Purples","n":"Lavender Purple","h":"#77747f"},{"id":45,"g":"Purples","n":"Pale Blackish Purple","h":"#4a475c"},{"id":46,"g":"Greens","n":"Celadine Green","h":"#b8bfaf"},{"id":47,"g":"Greens","n":"Mountain Green","h":"#b2b599"},{"id":48,"g":"Greens","n":"Leek Green","h":"#979c84"},{"id":49,"g":"Greens","n":"Blackish Green","h":"#5d6161"},{"id":50,"g":"Greens","n":"Verdigris Green","h":"#61ac86"},{"id":51,"g":"Greens","n":"Bluish Green","h":"#a4b6a7"},{"id":52,"g":"Greens","n":"Apple Green","h":"#adba98"},{"id":53,"g":"Greens","n":"Emerald Green","h":"#93b778"},{"id":54,"g":"Greens","n":"Grass Green","h":"#7d8c55"},{"id":55,"g":"Greens","n":"Duck Green","h":"#33431e"},{"id":56,"g":"Greens","n":"Sap Green","h":"#7c8635"},{"id":57,"g":"Greens","n":"Pistachio Green","h":"#8e9849"},{"id":58,"g":"Greens","n":"Asparagus Green","h":"#c2c190"},{"id":59,"g":"Greens","n":"Olive Green","h":"#67765b"},{"id":60,"g":"Greens","n":"Oil Green","h":"#ab924b"},{"id":61,"g":"Greens","n":"Siskin Green","h":"#c8c76f"},{"id":62,"g":"Yellows","n":"Sulphur Yellow","h":"#ccc050"},{"id":63,"g":"Yellows","n":"Primrose Yellow","h":"#ebdd99"},{"id":64,"g":"Yellows","n":"Wax Yellow","h":"#ab9649"},{"id":65,"g":"Yellows","n":"Lemon Yellow","h":"#dbc364"},{"id":66,"g":"Yellows","n":"Gamboge Yellow","h":"#e6d058"},{"id":67,"g":"Yellows","n":"Kings Yellow","h":"#ead665"},{"id":68,"g":"Yellows","n":"Saffron Yellow","h":"#d09b2c"},{"id":69,"g":"Yellows","n":"Gallstone Yellow","h":"#a36629"},{"id":70,"g":"Yellows","n":"Honey Yellow","h":"#a77d35"},{"id":71,"g":"Yellows","n":"Straw Yellow","h":"#f0d696"},{"id":72,"g":"Yellows","n":"Wine Yellow","h":"#d7c485"},{"id":73,"g":"Yellows","n":"Sienna Yellow","h":"#f1d28c"},{"id":74,"g":"Yellows","n":"Ochre Yellow","h":"#efcc83"},{"id":75,"g":"Yellows","n":"Cream Yellow","h":"#f3daa7"},{"id":76,"g":"Oranges","n":"Dutch Orange","h":"#dfa837"},{"id":77,"g":"Oranges","n":"Buff Orange","h":"#ebbc71"},{"id":78,"g":"Oranges","n":"Orpiment Orange","h":"#d17c3f"},{"id":79,"g":"Oranges","n":"Brownish Orange","h":"#92462f"},{"id":80,"g":"Oranges","n":"Reddish Orange","h":"#be7249"},{"id":81,"g":"Oranges","n":"Deep Reddish Orange","h":"#bb603c"},{"id":82,"g":"Reds","n":"Tile Red","h":"#c76b4a"},{"id":83,"g":"Reds","n":"Hyacinth Red","h":"#a75536"},{"id":84,"g":"Reds","n":"Scarlet Red","h":"#b63e36"},{"id":85,"g":"Reds","n":"Vermilion Red","h":"#b5493a"},{"id":86,"g":"Reds","n":"Aurora Red","h":"#cd6d57"},{"id":87,"g":"Reds","n":"Arterial Blood Red","h":"#711518"},{"id":88,"g":"Reds","n":"Flesh Red","h":"#e9c49d"},{"id":89,"g":"Reds","n":"Rose Red","h":"#eedac3"},{"id":90,"g":"Reds","n":"Peach Blossom Red","h":"#eecfbf"},{"id":91,"g":"Reds","n":"Carmine Red","h":"#ce536b"},{"id":92,"g":"Reds","n":"Lake Red","h":"#b74a70"},{"id":93,"g":"Reds","n":"Crimson Red","h":"#b7757c"},{"id":94,"g":"Reds","n":"Purplish Red","h":"#612741"},{"id":95,"g":"Reds","n":"Cochineal Red","h":"#7a4848"},{"id":96,"g":"Reds","n":"Veinous Blood Red","h":"#3f3033"},{"id":97,"g":"Reds","n":"Brownish Purple Red","h":"#8d746f"},{"id":98,"g":"Reds","n":"Chocolate Red","h":"#4d3635"},{"id":99,"g":"Reds","n":"Brownish Red","h":"#6e3b31"},{"id":100,"g":"Browns","n":"Deep Orange-coloured Brown","h":"#864735"},{"id":101,"g":"Browns","n":"Deep Reddish Brown","h":"#553d3a"},{"id":102,"g":"Browns","n":"Umber Brown","h":"#613936"},{"id":103,"g":"Browns","n":"Chestnut Brown","h":"#7a4b3a"},{"id":104,"g":"Browns","n":"Yellowish Brown","h":"#946943"},{"id":105,"g":"Browns","n":"Wood Brown","h":"#c39e6d"},{"id":106,"g":"Browns","n":"Liver Brown","h":"#513e32"},{"id":107,"g":"Browns","n":"Hair Brown","h":"#8b7859"},{"id":108,"g":"Browns","n":"Broccoli Brown","h":"#9b856b"},{"id":109,"g":"Browns","n":"Clove Brown","h":"#766051"},{"id":110,"g":"Browns","n":"Blackish Brown","h":"#453b32"}];
+
+/* ---------- geometry ---------- */
+const NS = "http://www.w3.org/2000/svg";
+const VB = { w: 1600, h: 1000 };
+const DEV_IDLE = { x: 800, y: 500, s: 1 };
+const DEV_DOCK = { x: 800, y: 150, s: 0.58 };
+const VF_S = 360, SPOT = 0.26;
+
+/* ---------- state ---------- */
+let cal = [null, null];
+try { const s = localStorage.getItem(CAL_KEY); if (s) { const a = JSON.parse(s); if (Array.isArray(a)) cal = [a[0] || null, a[1] || null]; } } catch (e) { cal = [null, null]; }
+let capture = null, stream = null, devices = [], camIndex = 0;
+let state = "live";
+let capturedHex = null, capturedRgb = null;
+let matched = false, matchedIndex = -1, revealed = -1, animStart = 0, docked = false;
+let statusTimer = null, vfLast = 0, scale = 1, offX = 0, offY = 0;
+let vf = null, vfCtx = null, frozenCv = null, frozenCtx = null, flatColor = null;
+const SEC_ORDER = ["korean", "werner", "machine"];
+const REVEAL_START = 250, STEP_MS = 360;
+let ringCircles = [], kCenterName = null, kCenterHan = null;
+let machineCells = [];
+
+function el(name, attrs, parent) { const e = document.createElementNS(NS, name); if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.append(e); return e; }
+function h(name, attrs, parent) { const e = document.createElement(name); if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.append(e); return e; }
+
+/* ---------- COLUMN 1 : KOREAN ring ---------- */
+function buildKorean() {
+  const host = document.getElementById("koreanBody");
+  host.innerHTML = "";
+  const S = 480, cx = S / 2, cy = S / 2, R = 150, GAP = 5, total = 90;
+  const svg = el("svg", { width: S, height: S, viewBox: `0 0 ${S} ${S}` }, host);
+  el("circle", { cx, cy, r: R, fill: "none", stroke: "#eaeaea", "stroke-width": 1 }, svg);
+  const per = (360 - GAP * KOREAN.length) / total;
+  let a = -90;
+  KOREAN.forEach((fam, fi) => {
+    const famStart = a;
+    fam.c.forEach(col => {
+      const rad = a * Math.PI / 180;
+      const px = cx + Math.cos(rad) * R, py = cy + Math.sin(rad) * R;
+      const c = el("circle", { cx: px, cy: py, r: 6, fill: "#D9D9D9", class: "kc" }, svg);
+      c._rgb = hexToRgb(col.h); c._data = col; c._px = px; c._py = py; c._rad = rad;
+      ringCircles.push(c);
+      const lr = R + 8, lx = cx + Math.cos(rad) * lr, ly = cy + Math.sin(rad) * lr;
+      const t = el("text", { x: lx, y: ly, class: "krl", "text-anchor": "start",
+        transform: `rotate(${a + 90} ${lx} ${ly})` }, svg);
+      t.textContent = col.n;
+      a += per;
+    });
+    const midDeg = (famStart + a) / 2, mid = midDeg * Math.PI / 180;
+    const fr = R + 44, fx = cx + Math.cos(mid) * fr, fy = cy + Math.sin(mid) * fr;
+    const frot = Math.sin(mid) > 0 ? midDeg - 90 : midDeg + 90;
+    const ft = el("text", { x: fx, y: fy, class: "kfl", "text-anchor": "middle",
+      transform: `rotate(${frot} ${fx} ${fy})` }, svg);
+    ft.textContent = fam.f;
+    if (fi < KOREAN.length - 1) a += GAP;
+  });
+  kCenterName = el("text", { id: "kCenterName", x: cx, y: cy - 4, "text-anchor": "middle" }, svg);
+  kCenterHan = el("text", { id: "kCenterHan", x: cx, y: cy + 24, "text-anchor": "middle" }, svg);
+  const cap = el("text", { id: "kCenterCap", x: cx, y: cy + 48, "text-anchor": "middle" }, svg);
+  cap.textContent = "한국 전통 표준 색명 · 김선현, 색채심리학 (2013)";
+}
+function highlightKorean(r, g, b) {
+  let best = null, bd = 1e9;
+  ringCircles.forEach(c => { const d = dist(c._rgb, r, g, b); if (d < bd) { bd = d; best = c; } });
+  ringCircles.forEach(c => {
+    if (c === best) { c.setAttribute("fill", c._data.h); c.setAttribute("r", 9); c.classList.add("chosen"); }
+    else { c.setAttribute("fill", "#D9D9D9"); c.setAttribute("r", 6); c.classList.remove("chosen"); }
+  });
+  if (best) { kCenterName.textContent = best._data.n; kCenterName.setAttribute("fill", best._data.h); kCenterHan.textContent = best._data.han; }
+}
+
+/* ---------- COLUMN 2 : WERNER ---------- */
+let wChips = [], wName = null, wSub = null, wWitnessRow = null, wernerViewIndex = 0;
+function buildWerner() {
+  const host = document.getElementById("wernerBody");
+  host.innerHTML = "";
+  wChips = [];
+  const groups = [];
+  WERNER.forEach(c => { let gr = groups.find(x => x.g === c.g); if (!gr) { gr = { g: c.g, c: [] }; groups.push(gr); } gr.c.push(c); });
+  const wrap = h("div", { id: "wStripWrap" }, host);
+  groups.forEach(gr => {
+    const col = h("div", { class: "strip" }, wrap);
+    gr.c.forEach(c => {
+      const chip = h("div", { class: "chip" }, col);
+      chip._id = c.id;
+      chip.title = c.id + " · " + c.n + " · " + c.h;
+      wChips.push(chip);
+    });
+  });
+  wName = h("div", { id: "wName" }, host);
+  wSub = h("div", { id: "wSub" }, host);
+  wWitnessRow = h("div", { id: "witnessRow" }, host);
+  renderWerner(0);
+}
+function renderWerner(idx) {
+  wernerViewIndex = idx;
+  const o = OBJECTS[idx];
+  wChips.forEach(ch => { ch.classList.remove("hi"); ch.style.background = ""; ch.style.boxShadow = ""; });
+  const chip = wChips.find(ch => ch._id === o.chip);
+  if (chip) { const cc = objRef(idx); chip.classList.add("hi"); chip.style.background = cc; chip.style.boxShadow = "0 0 7px 2px " + cc + "99"; }
+  wName.textContent = o.werner;
+  wSub.textContent = "No. " + o.num + " · " + o.hex;
+  wWitnessRow.innerHTML = "";
+  wWitnessRow.append(witness("half-yellow", 70, 35, witnessShape(o.animalSvg), o.animal));
+  wWitnessRow.append(witness("quarter-blue", 52, 52, witnessShape(o.vegetableSvg), o.vegetable));
+  wWitnessRow.append(witnessTri(o.mineral));
+}
+function witnessShape(kind) {
+  if (kind === "pheasant") return pheasantSvg();
+  if (kind === "nasturtium") return nasturtiumSvg();
+  if (kind === "beetle") return beetleSvg();
+  if (kind === "grassPear") return grassPearSvg();
+  return null;
+}
+function witness(cls, w, hgt, svgInner, txt) {
+  const d = h("div", { class: "wit" }, null);
+  const sh = h("div", { class: "shape " + cls }, d); sh.style.width = w + "px"; sh.style.height = hgt + "px";
+  if (svgInner) sh.append(svgInner);
+  const t = h("div", { class: "txt" }, d); t.textContent = txt;
+  return d;
+}
+function witnessTri(mineral) {
+  const d = h("div", { class: "wit" }, null);
+  const sh = h("div", { class: "shape" }, d); sh.style.width = "64px"; sh.style.height = "58px";
+  const svg = el("svg", { width: 64, height: 58, viewBox: "0 0 64 58" }, sh);
+  if (mineral) el("polygon", { points: "32,3 3,55 61,55", fill: "#4C8F1E", stroke: "#2f5e12", "stroke-width": 2 }, svg);
+  else el("polygon", { points: "32,3 3,55 61,55", fill: "none", stroke: "#9a9a9a", "stroke-width": 2, "stroke-dasharray": "6 5" }, svg);
+  const t = h("div", { class: "txt" }, d); t.textContent = mineral || "no witness";
+  return d;
+}
+function pheasantSvg() {
+  const g = el("svg", { width: 70, height: 35, viewBox: "0 0 70 35" }, null);
+  el("ellipse", { cx: 26, cy: 22, rx: 15, ry: 9, fill: "#d6202b", stroke: "#111", "stroke-width": 1 }, g);
+  el("circle", { cx: 13, cy: 15, r: 6, fill: "#f2c200", stroke: "#111", "stroke-width": 1 }, g);
+  el("line", { x1: 11, y1: 13, x2: 3, y2: 9, stroke: "#d6202b", "stroke-width": 2.5, "stroke-linecap": "round" }, g);
+  el("line", { x1: 39, y1: 22, x2: 60, y2: 26, stroke: "#f2c200", "stroke-width": 3, "stroke-linecap": "round" }, g);
+  el("ellipse", { cx: 55, cy: 28, rx: 11, ry: 5, fill: "#1f4fd8", stroke: "#111", "stroke-width": 1 }, g);
+  return g;
+}
+function nasturtiumSvg() {
+  const g = el("svg", { width: 52, height: 52, viewBox: "0 0 52 52" }, null);
+  el("circle", { cx: 16, cy: 34, r: 12, fill: "#3f7a2c", stroke: "#111", "stroke-width": 1 }, g);
+  for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; el("circle", { cx: 34 + Math.cos(a) * 7, cy: 16 + Math.sin(a) * 7, r: 5, fill: "#f2c200", stroke: "#111", "stroke-width": 1 }, g); }
+  el("circle", { cx: 34, cy: 16, r: 3, fill: "#d17c3f" }, g);
+  return g;
+}
+function beetleSvg() {
+  const g = el("svg", { width: 70, height: 35, viewBox: "0 0 70 35" }, null);
+  [-1, 1].forEach(s => { [-7, 0, 7].forEach(dx => el("line", { x1: 32 + dx, y1: 15, x2: 32 + dx + s * 12, y2: 19, stroke: "#1c3a10", "stroke-width": 1.6, "stroke-linecap": "round" }, g)); });
+  el("line", { x1: 29, y1: 5, x2: 22, y2: 0, stroke: "#1c3a10", "stroke-width": 1.4, "stroke-linecap": "round" }, g);
+  el("line", { x1: 35, y1: 5, x2: 42, y2: 0, stroke: "#1c3a10", "stroke-width": 1.4, "stroke-linecap": "round" }, g);
+  el("circle", { cx: 32, cy: 8, r: 5, fill: "#2f5e12", stroke: "#111", "stroke-width": 1 }, g);
+  el("ellipse", { cx: 32, cy: 17, rx: 12, ry: 11, fill: "#3f7a2c", stroke: "#111", "stroke-width": 1 }, g);
+  el("line", { x1: 32, y1: 7, x2: 32, y2: 27, stroke: "#1c3a10", "stroke-width": 1 }, g);
+  el("ellipse", { cx: 27, cy: 13, rx: 3.5, ry: 5, fill: "#6fbf3f", "fill-opacity": .7 }, g);
+  return g;
+}
+function grassPearSvg() {
+  const g = el("svg", { width: 52, height: 52, viewBox: "0 0 52 52" }, null);
+  el("path", { d: "M5 50 C7 34 3 27 2 18", stroke: "#3f7a2c", "stroke-width": 2, fill: "none", "stroke-linecap": "round" }, g);
+  el("path", { d: "M11 50 C12 33 10 24 11 14", stroke: "#4C8F1E", "stroke-width": 2, fill: "none", "stroke-linecap": "round" }, g);
+  el("path", { d: "M17 50 C18 36 21 30 25 25", stroke: "#3f7a2c", "stroke-width": 2, fill: "none", "stroke-linecap": "round" }, g);
+  el("ellipse", { cx: 33, cy: 16, rx: 9, ry: 11, fill: "#9bbf3f", stroke: "#111", "stroke-width": 1 }, g);
+  el("ellipse", { cx: 33, cy: 8, rx: 4, ry: 4, fill: "#9bbf3f", stroke: "#111", "stroke-width": 1 }, g);
+  el("line", { x1: 33, y1: 4, x2: 36, y2: 0, stroke: "#6b4a1f", "stroke-width": 2, "stroke-linecap": "round" }, g);
+  return g;
+}
+
+/* ---------- COLUMN 3 : MACHINE ---------- */
+function buildMachine() {
+  const host = document.getElementById("machineBody");
+  host.innerHTML = "";
+  const grid = h("div", { id: "mGrid" }, host);
+  machineCells = [];
+  for (let row = 0; row < 16; row++) for (let col = 0; col < 16; col++) {
+    const cell = h("div", { class: "cell" }, grid);
+    const hue = col / 15 * 360, light = 0.9 - row / 15 * 0.8;
+    cell._rgb = hslToRgb(hue, 0.62, light);
+    machineCells.push(cell);
+  }
+  const hex = h("div", { id: "mHex" }, host); hex.textContent = "—";
+  const bars = h("div", { id: "mBars" }, host);
+  [["R", "--red"], ["G", "--yellow"], ["B", "--blue"]].forEach(([c, v]) => {
+    const r = h("div", { class: "rgb", id: "bar" + c }, bars);
+    r.innerHTML = '<span class="ch">' + c + '</span><span class="track"><span class="bar" style="background:var(' + v + ')"></span></span><span class="num">0</span>';
+  });
+}
+function highlightMachine(r, g, b) {
+  let best = null, bd = 1e9;
+  machineCells.forEach(c => { const d = dist(c._rgb, r, g, b); if (d < bd) { bd = d; best = c; } });
+  machineCells.forEach(c => { if (c === best) { c.style.background = capturedHex; c.classList.add("chosen"); } else { c.style.background = ""; c.classList.remove("chosen"); } });
+  document.getElementById("mHex").textContent = capturedHex;
+  const map = { R: r, G: g, B: b };
+  ["R", "G", "B"].forEach(c => { const row = document.getElementById("bar" + c); row.querySelector(".bar").style.width = (map[c] / 255 * 150) + "px"; row.querySelector(".num").textContent = map[c]; });
+}
+
+/* ---------- reveal / dock ---------- */
+function updateDevice() { const d = docked ? DEV_DOCK : DEV_IDLE; document.getElementById("device").style.transform = `translate(${d.x}px,${d.y}px) translate(-50%,-50%) scale(${d.s})`; }
+function setRevealed(n) { SEC_ORDER.forEach((s, i) => document.getElementById("col-" + s).classList.toggle("on", i < n)); }
+function idleReveal() { revealed = -1; docked = false; updateDevice(); SEC_ORDER.forEach(s => document.getElementById("col-" + s).classList.remove("on")); }
+
+/* ---------- camera ---------- */
+function videoReady() { return capture && capture.elt && capture.elt.readyState >= 2 && capture.elt.videoWidth > 0; }
+function coverDraw(ctx, src, w, h) { const vw = src.videoWidth || src.width, vh = src.videoHeight || src.height; if (!vw || !vh) return; const s = Math.max(w / vw, h / vh), dw = vw * s, dh = vh * s; ctx.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh); }
+function initVf() {
+  vf = document.getElementById("vf"); vf.width = VF_S; vf.height = VF_S;
+  vfCtx = vf.getContext("2d", { willReadFrequently: true });
+  frozenCv = document.createElement("canvas"); frozenCv.width = VF_S; frozenCv.height = VF_S;
+  frozenCtx = frozenCv.getContext("2d", { willReadFrequently: true });
+  const v = document.createElement("video"); v.id = "camVideo";
+  v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", ""); v.muted = true; v.setAttribute("muted", "");
+  document.getElementById("camWrap").prepend(v);
+}
+async function pickCamera() {
+  try {
+    const probe = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    probe.getTracks().forEach(t => t.stop());
+    devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  } catch (e) { devices = []; }
+  camIndex = 0;
+  startCapture(devices[0] ? devices[0].deviceId : null);
+}
+function startCapture(deviceId) {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  const opts = deviceId ? { audio: false, video: { deviceId: { exact: deviceId } } } : { audio: false, video: { facingMode: "environment" } };
+  navigator.mediaDevices.getUserMedia(opts).then(s => {
+    stream = s;
+    const v = document.getElementById("camVideo");
+    v.srcObject = s; v.muted = true; v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
+    capture = { elt: v }; v.play().catch(() => {}); toLive();
+  }).catch(() => { setStatus("NO CAMERA"); });
+}
+function camCycle() { if (!devices || devices.length < 2) { setStatus("ONLY ONE CAMERA"); return; } camIndex = (camIndex + 1) % devices.length; startCapture(devices[camIndex].deviceId); setStatus("CAMERA " + (camIndex + 1) + "/" + devices.length); }
+
+/* ---------- sampling ---------- */
+function sampleAvg(canvas, w, h) {
+  const side = Math.max(4, Math.floor(Math.min(w, h) * SPOT));
+  const x0 = Math.floor((w - side) / 2), y0 = Math.floor((h - side) / 2);
+  const data = canvas.getContext("2d").getImageData(x0, y0, side, side).data;
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let y = 0; y < side; y += 2) for (let x = 0; x < side; x += 2) { const i = 4 * (y * side + x); r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; }
+  if (!n) return null;
+  return [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
+}
+function grabAvg() {
+  if (state === "frozen" && frozenCv) return sampleAvg(frozenCv, VF_S, VF_S);
+  if (!videoReady()) return null;
+  const c = document.createElement("canvas"); c.width = VF_S; c.height = VF_S;
+  coverDraw(c.getContext("2d"), capture.elt, VF_S, VF_S);
+  return sampleAvg(c, VF_S, VF_S);
+}
+
+/* ---------- shutter flow ---------- */
+function flashOn() { const f = document.getElementById("flash"); f.style.transition = "none"; f.style.opacity = "1"; requestAnimationFrame(() => { f.style.transition = "opacity .55s ease-out"; f.style.opacity = "0"; }); }
+function shutter() {
+  if (state !== "live") return;
+  if (!videoReady()) { setStatus("NO SIGNAL"); return; }
+  flatColor = null;
+  flashOn();
+  frozenCtx.clearRect(0, 0, VF_S, VF_S);
+  coverDraw(frozenCtx, capture.elt, VF_S, VF_S);
+  const avg = sampleAvg(frozenCv, VF_S, VF_S);
+  if (!avg) { setStatus("SAMPLE FAILED"); return; }
+  capturedRgb = avg.slice(); capturedHex = rgbToHex(avg[0], avg[1], avg[2]);
+  matchedIndex = findClosestObject(avg[0], avg[1], avg[2]);
+  matched = matchedIndex >= 0;
+  state = "frozen"; revealed = -1;
+  if (!matched) { showScreenMsg(capturedHex); idleReveal(); espStopHeartbeat(); espSend("IDLE"); }
+  else {
+    hideScreenMsg();
+    highlightKorean(avg[0], avg[1], avg[2]);
+    renderWerner(matchedIndex);
+    highlightMachine(avg[0], avg[1], avg[2]);
+    docked = true; updateDevice();
+    animStart = performance.now();
+    espStartHeartbeat(capturedRgb.join(","));
+  }
+  updateButtons();
+}
+function retake() { if (state === "frozen") toLive(); }
+function toLive() { state = "live"; capturedHex = null; capturedRgb = null; matched = false; matchedIndex = -1; revealed = -1; flatColor = null; idleReveal(); hideScreenMsg(); updateButtons(); espStopHeartbeat(); espSend("IDLE"); renderWerner(0); }
+/* camera-free test: fixed colour, forced object, everything else identical to a real shutter */
+function simulateShot(idx, hex) {
+  if (state !== "live") return;
+  const rgb = hexToRgb(hex);
+  flashOn();
+  flatColor = hex;
+  capturedRgb = rgb.slice(); capturedHex = rgbToHex(rgb[0], rgb[1], rgb[2]);
+  matchedIndex = idx; matched = true;
+  state = "frozen"; revealed = -1;
+  hideScreenMsg();
+  highlightKorean(rgb[0], rgb[1], rgb[2]);
+  renderWerner(idx);
+  highlightMachine(rgb[0], rgb[1], rgb[2]);
+  docked = true; updateDevice();
+  animStart = performance.now();
+  espStartHeartbeat(capturedRgb.join(","));
+  updateButtons();
+}
+
+/* ---------- status / buttons ---------- */
+function setStatus(msg) { const p = document.getElementById("statusPill"); p.textContent = msg; p.classList.add("show"); if (statusTimer) clearTimeout(statusTimer); statusTimer = setTimeout(() => { p.classList.remove("show"); }, 1700); }
+function showScreenMsg(hex) { const span = document.getElementById("screenMsgText"); span.innerHTML = '<div style="line-height:1.2">NO NAME<br>YET</div>' + (hex ? '<div style="margin-top:10px;font-size:.62em;color:' + hex + ';text-shadow:0 1px 3px #000,0 0 3px ' + hex + '">' + hex + '</div>' : ''); span.classList.add("show"); }
+function hideScreenMsg() { document.getElementById("screenMsgText").classList.remove("show"); }
+function updateButtons() { document.getElementById("retakeBtn").classList.toggle("disabled", state !== "frozen"); document.getElementById("shutterBtn").style.opacity = state === "live" ? "1" : "0.55"; }
+
+/* ---------- calibration ---------- */
+function saveCal() { try { localStorage.setItem(CAL_KEY, JSON.stringify(cal)); } catch (e) {} }
+function calibrate(idx) { const avg = grabAvg(); if (!avg) { setStatus("NO SIGNAL"); return; } const hex = rgbToHex(avg[0], avg[1], avg[2]); cal[idx] = hex; saveCal(); if (wernerViewIndex === idx) renderWerner(idx); setStatus("CAL · " + OBJECTS[idx].label + " → " + hex); }
+function clearCal() { cal = [null, null]; saveCal(); renderWerner(wernerViewIndex); setStatus("CALIBRATION CLEARED"); }
+
+/* ---------- layout ---------- */
+function layout() { scale = Math.min(window.innerWidth / VB.w, window.innerHeight / VB.h); offX = (window.innerWidth - VB.w * scale) / 2; offY = (window.innerHeight - VB.h * scale) / 2; document.getElementById("board").style.transform = `translate(${offX}px,${offY}px) scale(${scale})`; }
+
+/* ---------- loops ---------- */
+function vfLoop() { const now = performance.now(); if (now - vfLast > 33) { vfLast = now; if (state === "frozen") { if (flatColor) { vfCtx.fillStyle = flatColor; vfCtx.fillRect(0, 0, VF_S, VF_S); } else if (frozenCv) vfCtx.drawImage(frozenCv, 0, 0, VF_S, VF_S); } else if (videoReady()) coverDraw(vfCtx, capture.elt, VF_S, VF_S); } requestAnimationFrame(vfLoop); }
+function animLoop() {
+  if (state === "frozen" && matched) {
+    const t = performance.now() - animStart;
+    const want = t < REVEAL_START + 750 ? -1 : Math.min(SEC_ORDER.length, Math.floor((t - REVEAL_START - 750) / STEP_MS) + 1);
+    if (want !== revealed) { setRevealed(want); revealed = want; }
+  }
+  requestAnimationFrame(animLoop);
+}
+
+/* ---------- input ---------- */
+function toggleCapture() { if (state === "live") shutter(); else retake(); }
+window.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === "SELECT" || ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) return;
+  if (e.key === "Enter") { e.preventDefault(); toggleCapture(); }
+  else if (e.key === "1") { e.preventDefault(); calibrate(0); }
+  else if (e.key === "2") { e.preventDefault(); calibrate(1); }
+  else if (e.key === "0") { e.preventDefault(); clearCal(); }
+  else if (e.key === "7") { e.preventDefault(); simulateShot(0, "#F5A15E"); }
+  else if (e.key === "8") { e.preventDefault(); simulateShot(1, "#4C8F1E"); }
+});
+document.getElementById("shutterBtn").addEventListener("click", () => { if (state === "live") shutter(); });
+document.getElementById("retakeBtn").addEventListener("click", () => { if (state === "frozen") toLive(); });
+document.getElementById("camBtn").addEventListener("click", camCycle);
+document.getElementById("testTang").addEventListener("click", () => simulateShot(0, "#F5A15E"));
+document.getElementById("testGreen").addEventListener("click", () => simulateShot(1, "#4C8F1E"));
+["shutterBtn", "retakeBtn", "camBtn"].forEach(id => document.getElementById(id).addEventListener("mousedown", e => e.preventDefault()));
+["testTang", "testGreen"].forEach(id => document.getElementById(id).addEventListener("mousedown", e => e.preventDefault()));
+window.addEventListener("resize", layout);
+
+/* ---------- ESP32 (Web Serial, Chrome only) ---------- */
+const esp = { port: null, writer: null, connected: false, lastMode: "idle", beat: null };
+async function espSend(line) {
+  if (!esp.connected || !esp.writer) { console.log("[esp32] SKIP (not linked):", JSON.stringify(line)); return; }
+  try {
+    await esp.writer.write(new TextEncoder().encode(line + "\n"));
+    esp.lastMode = line.trim().toUpperCase() === "IDLE" ? "idle" : "colour";
+    console.log("[esp32] SENT:", JSON.stringify(line + "\n"), "(mode=" + esp.lastMode + ")");
+  } catch (e) { console.log("[esp32] SEND ERROR:", e && e.message); }
+}
+function espStopHeartbeat() { if (esp.beat) { clearInterval(esp.beat); esp.beat = null; } }
+function espStartHeartbeat(rgb) {                 // hold result: resend same colour every 2s (ESP times out at 5s)
+  espStopHeartbeat();
+  espSend(rgb);
+  esp.beat = setInterval(() => espSend(rgb), 2000);
+}
+function espMarkLinked() {
+  document.getElementById("espBtn").classList.add("on");
+  document.getElementById("espLabel").textContent = "ESP32 LINKED";
+}
+async function espOpenPort(port) {
+  await port.open({ baudRate: 115200 });
+  esp.port = port; esp.writer = port.writable.getWriter(); esp.connected = true; esp.lastMode = "idle";
+  espMarkLinked();
+  await new Promise(r => setTimeout(r, 2000));                 // board may reset on open
+  if (esp.lastMode !== "colour") await espSend("IDLE");         // idle unless a colour is already shown
+}
+async function espConnect() {
+  if (esp.connected || !navigator.serial) return;
+  try { await espOpenPort(await navigator.serial.requestPort()); }
+  catch (e) { setStatus("ESP32 LINK FAILED"); }
+}
+async function espAutoConnect() {                 // reuse a port granted in a previous session
+  if (esp.connected || !navigator.serial) return;
+  try {
+    const ports = await navigator.serial.getPorts();
+    if (ports && ports.length) await espOpenPort(ports[0]);
+  } catch (e) { /* not granted yet; user can click */ }
+}
+async function espDisconnect() {                   // on unload: hold idle, release writer, close port
+  espStopHeartbeat();
+  try { if (esp.connected && esp.writer) await espSend("IDLE"); } catch (e) {}
+  try { if (esp.writer) esp.writer.releaseLock(); } catch (e) {}
+  esp.writer = null;
+  try { if (esp.port) await esp.port.close(); } catch (e) {}
+  esp.port = null; esp.connected = false;
+}
+function setupEspBtn() {
+  const btn = document.getElementById("espBtn");
+  if (!("serial" in navigator)) { btn.hidden = true; return; }   // no Web Serial -> hide
+  btn.hidden = false;
+  btn.addEventListener("click", espConnect);
+  window.addEventListener("pagehide", espDisconnect);
+  window.addEventListener("beforeunload", espDisconnect);
+  espAutoConnect();
+}
+
+/* ---------- init ---------- */
+buildKorean();
+buildWerner();
+buildMachine();
+updateDevice();
+initVf();
+layout();
+updateButtons();
+vfLoop();
+animLoop();
+pickCamera();
+setupEspBtn();
+</script>
+</body>
+</html>
