@@ -8,3 +8,8 @@ node_modules/
 __pycache__/
 *.pyc
 secrets.h
+
+# photo originals stay out of the repo
+*.HEIC
+*.heic
+media/originals/
