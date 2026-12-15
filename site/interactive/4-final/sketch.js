@@ -1466,7 +1466,8 @@ function blobPath(pts, x, y, sc) {
   pop();
 }
 
-function wrapLines(ctx, str, maxW) {
+function wrapLines(ctx, str, maxW, lsPx) {
+  if ("letterSpacing" in ctx) ctx.letterSpacing = (lsPx || 0) + "px";
   const words = String(str).split(/\s+/);
   const lines = [];
   let cur = "";
@@ -1476,12 +1477,15 @@ function wrapLines(ctx, str, maxW) {
     else cur = t;
   }
   if (cur) lines.push(cur);
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
   return lines.length ? lines : [String(str)];
 }
 
-function labelX(ctx, lines, x) {
+function labelX(ctx, lines, x, lsPx) {
+  if ("letterSpacing" in ctx) ctx.letterSpacing = (lsPx || 0) + "px";
   let hw = 0;
   lines.forEach(l => { hw = Math.max(hw, ctx.measureText(l).width / 2); });
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
   const lo = FM2 + 10 + hw;
   const hi = width - FM2 - 10 - hw;
   return Math.min(Math.max(x, lo), Math.max(lo, hi));
@@ -1498,7 +1502,7 @@ function drawLabelCompact(n, ctx) {
   if (1 - s > 0.02) {
     ctx.fillStyle = inkRGB(0.95);
     ctx.font = `600 ${17 * LS}px 'Cormorant Garamond', Georgia, serif`;
-    const lines = wrapLines(ctx, n.data.name, maxW);
+    const lines = wrapLines(ctx, n.data.name, maxW, 0);
     const lh = 18 * LS;
     const nameH = (lines.length - 1) * lh;
     let wmax = 0;
@@ -1522,33 +1526,112 @@ function drawLabelCompact(n, ctx) {
   ctx.restore();
 }
 
+const NAME_FONT = () => `600 ${17 * LS}px 'Cormorant Garamond', Georgia, serif`;
+const SRC_FONT = () => `${9.5 * LS}px 'Cormorant Garamond', Georgia, serif`;
+
+// Lay out every visible label (position + wrap), then nudge colliding
+// stacks apart along y so no two texts ever touch, and clamp the result
+// inside the frame margins.
+function layoutLabels(ctx, maxW) {
+  const lh = 18 * LS;
+  const items = [];
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  ctx.font = NAME_FONT();
+  nodes.forEach(n => {
+    if (!n.data || n.hidden || isGhost(n.data)) return;
+    if (n.compact) return;
+    const below = n.data.label === "below";
+    const lines = wrapLines(ctx, n.data.name, maxW, 0);
+    const nameH = (lines.length - 1) * lh;
+    const yName = below ? n.y + 58 * LS + nameH / 2 : n.y - 58 * LS - nameH / 2;
+    const lx = labelX(ctx, lines, n.x, 0);
+    const nameW = Math.max(...lines.map(l => ctx.measureText(l).width));
+    ctx.font = SRC_FONT();
+    const srcLines = wrapLines(ctx, (n.esrc || n.data.src).label.toUpperCase(), maxW, 1.8 * LS);
+    if ("letterSpacing" in ctx) ctx.letterSpacing = `${1.8 * LS}px`;
+    const srcW = Math.max(...srcLines.map(l => ctx.measureText(l).width));
+    if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+    ctx.font = NAME_FONT();
+    const ySrc = below ? yName + nameH / 2 + 19 * LS : yName - nameH / 2 - 19 * LS;
+    const slx = labelX(ctx, srcLines, n.x, 1.8 * LS);
+    items.push({ n, below, lines, nameH, yName, lx, nameW, srcLines, srcW, ySrc, slx, dy: 0 });
+  });
+  const lineBoxes = it => {
+    const bs = [];
+    ctx.font = NAME_FONT();
+    if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+    it.lines.forEach((l, i) => {
+      const w = ctx.measureText(l).width;
+      const y = it.yName - it.nameH / 2 + i * lh + it.dy;
+      bs.push({ x0: it.lx - w / 2, x1: it.lx + w / 2, y0: y - 9 * LS, y1: y + 9 * LS });
+    });
+    ctx.font = SRC_FONT();
+    if ("letterSpacing" in ctx) ctx.letterSpacing = `${1.8 * LS}px`;
+    it.srcLines.forEach((l, i) => {
+      const w = ctx.measureText(l).width;
+      const y = it.ySrc + (i - (it.srcLines.length - 1) / 2) * lh * 0.8 + it.dy;
+      bs.push({ x0: it.slx - w / 2, x1: it.slx + w / 2, y0: y - 7 * LS, y1: y + 7 * LS });
+    });
+    if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+    return bs;
+  };
+  for (let iter = 0; iter < 60; iter++) {
+    let moved = false;
+    for (let i = 0; i < items.length; i++) {
+      const bi = lineBoxes(items[i]);
+      for (let j = i + 1; j < items.length; j++) {
+        const bj = lineBoxes(items[j]);
+        for (const a of bi) for (const b of bj) {
+          const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+          const oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+          if (ox > 0 && oy > 0) {
+            const step = oy / 2 + 0.6;
+            if (items[i].n.y <= items[j].n.y) { items[i].dy -= step; items[j].dy += step; }
+            else { items[i].dy += step; items[j].dy -= step; }
+            moved = true;
+          }
+        }
+      }
+    }
+    if (!moved) break;
+  }
+  items.forEach(it => {
+    let bs = lineBoxes(it);
+    const top = Math.min(...bs.map(b => b.y0));
+    if (top < FM2 + 2) it.dy += FM2 + 2 - top;
+    bs = lineBoxes(it);
+    const bot = Math.max(...bs.map(b => b.y1));
+    if (bot > height - FM2 - 2) it.dy -= bot - (height - FM2 - 2);
+  });
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  items.forEach(it => { it.n.labelDY = it.dy; });
+  return new Map(items.map(it => [it.n, it]));
+}
+
 function drawLabels() {
   const ctx = drawingContext;
   const maxW = Math.max(96, Math.min(180, width * 0.16));
+  const lh = 18 * LS;
+  const laidOut = layoutLabels(ctx, maxW);
   nodes.forEach(n => {
     if (!n.data || n.hidden || isGhost(n.data)) return;
     if (n.compact) { drawLabelCompact(n, ctx); return; }
-    const below = n.data.label === "below";
+    const it = laidOut.get(n);
+    if (!it) return;
+    const below = it.below;
     if (1 - s > 0.02) {
+      const { lines, nameH, yName, lx, srcLines, ySrc, slx, dy } = it;
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - s);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = inkRGB(0.95);
-      ctx.font = `600 ${17 * LS}px 'Cormorant Garamond', Georgia, serif`;
-      const lines = wrapLines(ctx, n.data.name, maxW);
-      const lh = 18 * LS;
-      const nameH = (lines.length - 1) * lh;
-      const yName = below ? n.y + 58 * LS + nameH / 2 : n.y - 58 * LS - nameH / 2;
-      const lx = labelX(ctx, lines, n.x);
-      lines.forEach((l, i) => ctx.fillText(l, lx, yName - nameH / 2 + i * lh));
+      ctx.font = NAME_FONT();
+      lines.forEach((l, i) => ctx.fillText(l, lx, yName - nameH / 2 + i * lh + dy));
       ctx.fillStyle = inkRGB(0.6);
-      ctx.font = `${9.5 * LS}px 'Cormorant Garamond', Georgia, serif`;
+      ctx.font = SRC_FONT();
       if ("letterSpacing" in ctx) ctx.letterSpacing = `${1.8 * LS}px`;
-      const srcLines = wrapLines(ctx, (n.esrc || n.data.src).label.toUpperCase(), maxW);
-      const ySrc = below ? yName + nameH / 2 + 19 * LS : yName - nameH / 2 - 19 * LS;
-      const slx = labelX(ctx, srcLines, n.x);
-      srcLines.forEach((l, i) => ctx.fillText(l, slx, ySrc + (i - (srcLines.length - 1) / 2) * lh * 0.8));
+      srcLines.forEach((l, i) => ctx.fillText(l, slx, ySrc + (i - (srcLines.length - 1) / 2) * lh * 0.8 + dy));
       if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
       ctx.restore();
     }
@@ -1560,7 +1643,8 @@ function drawLabels() {
       ctx.fillStyle = inkRGB(0.92);
       ctx.font = `${13 * LS}px 'Space Mono', monospace`;
       const hex = n.data.hex.toUpperCase();
-      ctx.fillText(hex, labelX(ctx, [hex], n.x), n.y + (below ? 58 : -58) * LS);
+      const hexDY = laidOut.get(n) ? laidOut.get(n).dy : 0;
+      ctx.fillText(hex, labelX(ctx, [hex], n.x), n.y + (below ? 58 : -58) * LS + hexDY);
       ctx.restore();
     }
   });

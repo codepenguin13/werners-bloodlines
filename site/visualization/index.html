@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:,">
 <title>Werner’s Bloodlines — An Archaeology of Natural Hue</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,6 +16,8 @@
     --ink-soft: #6f665a;
     --rule: rgba(40, 35, 28, 0.28);
     --card-bg: rgba(250, 247, 239, 0.86);
+    --frame-m: 24px;
+    --frame-m2: 29px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; }
@@ -29,11 +31,128 @@
   canvas { display: block; }
   #stage { position: fixed; inset: 0; }
 
-  header {
-    position: fixed; top: 0; left: 0; right: 0;
-    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
-    padding: 20px 34px 0; z-index: 5; pointer-events: none;
+  #chrome {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 5; pointer-events: none;
+    padding: calc(var(--frame-m2) + 18px) calc(var(--frame-m2) + 24px) 0;
   }
+  header {
+    display: flex; justify-content: space-between; align-items: flex-start;
+  }
+  nav#index {
+    margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px 0;
+    font-family: "Space Mono", monospace; font-size: 9px; letter-spacing: 0.22em;
+    text-transform: uppercase; color: var(--ink-soft); pointer-events: auto;
+  }
+  .ix-group { display: flex; align-items: center; gap: 12px; padding-right: 18px; margin-right: 4px; border-right: 1px solid var(--rule); }
+  .ix-group:last-child { border-right: none; }
+  .ix-cap { opacity: 0.55; }
+  .ix {
+    font-family: "Space Mono", monospace; font-size: 9px; letter-spacing: 0.22em;
+    text-transform: uppercase; background: none; border: none; color: var(--ink);
+    cursor: pointer; padding: 0; margin: 0;
+  }
+  .ix:hover { color: var(--ink-soft); }
+  .ix-king {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--rule); border-radius: 2px;
+    padding: 4px 9px 4px 7px; transition: border-color 0.3s ease, background 0.3s ease;
+  }
+  .ix-king svg { flex: none; opacity: 0.85; }
+  .ix-king:hover { border-color: var(--ink-soft); }
+  .ix-king.active { border-color: var(--ink); background: rgba(40, 35, 28, 0.06); }
+
+  #ribbon { margin-top: 14px; pointer-events: auto; }
+  #ribbon-cap {
+    font-family: "Space Mono", monospace; font-size: 7.5px; letter-spacing: 0.22em;
+    text-transform: uppercase; color: var(--ink-soft); opacity: 0.75; margin-bottom: 4px;
+  }
+  #ribbon-bars {
+    position: relative;
+    display: flex; width: 100%; height: 26px; background: transparent;
+    border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+  }
+  #ribbon-bracket {
+    position: absolute; top: -4px; bottom: -4px; display: none; pointer-events: none;
+    border-left: 1px solid var(--ink); border-right: 1px solid var(--ink); z-index: 4;
+  }
+  #ribbon-bracket::before, #ribbon-bracket::after {
+    content: ""; position: absolute; top: -1px; width: 5px; height: 1px; background: var(--ink);
+  }
+  #ribbon-bracket::before { left: -1px; }
+  #ribbon-bracket::after { right: -1px; }
+  .rb-seg {
+    flex: 1 1 0; min-width: 0; height: 100%; padding: 0; margin: 0; border: none;
+    cursor: pointer; position: relative; align-self: flex-end;
+    box-shadow: inset -0.5px 0 0 rgba(40, 35, 28, 0.14), inset 0.5px 0 0 rgba(40, 35, 28, 0.14);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+  }
+  .rb-seg:hover { transform: translateY(-3px); z-index: 2; }
+  .rb-seg.active {
+    transform: translateY(-5px); z-index: 3;
+    outline: 1px solid var(--ink); outline-offset: -1px;
+    box-shadow: 0 3px 7px rgba(30, 25, 15, 0.28);
+  }
+  .bracketed .rb-seg.active {
+    outline: none; transform: translateY(-2px);
+    box-shadow: inset -0.5px 0 0 rgba(40, 35, 28, 0.14), inset 0.5px 0 0 rgba(40, 35, 28, 0.14);
+  }
+  .rb-seg.rb-ghost {
+    background: transparent !important;
+    box-shadow: none;
+    outline: 1px dotted rgba(40, 35, 28, 0.55);
+    outline-offset: -1px;
+  }
+  .rb-seg.rb-ghost.active {
+    outline-style: solid; outline-color: var(--ink);
+    transform: translateY(-5px);
+  }
+  .bracketed .rb-seg.rb-ghost.active { outline-style: dotted; outline-color: rgba(40, 35, 28, 0.55); transform: translateY(-2px); }
+  #ribbon-fams { position: relative; height: 17px; }
+  .rb-fam-tag {
+    position: absolute; top: 5px; transform: translateX(-50%);
+    font-family: "Space Mono", monospace; font-size: 9px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--ink-soft); white-space: nowrap;
+    background: none; border: none; padding: 1px 4px 0; cursor: pointer;
+    border-bottom: 1px solid transparent;
+  }
+  .rb-fam-tag::before {
+    content: ""; position: absolute; top: -3px; left: 50%;
+    width: 9px; height: 1px; background: var(--rule); transform: translateX(-50%);
+  }
+  .rb-fam-tag:hover { color: var(--ink); }
+  .rb-fam-tag.active { color: var(--ink); border-bottom-color: var(--ink); }
+  #ribbon-legend {
+    margin-top: 1px;
+    font-family: "Space Mono", monospace; font-size: 7px; letter-spacing: 0.18em;
+    text-transform: uppercase; color: rgba(40, 35, 28, 0.45);
+  }
+
+  #pager {
+    position: fixed; bottom: calc(var(--frame-m2) + 8px); left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px; z-index: 5;
+    font-family: "Space Mono", monospace; font-size: 9.5px; letter-spacing: 0.24em;
+    text-transform: uppercase; color: var(--ink-soft);
+  }
+  #pager button {
+    font-family: "Space Mono", monospace; font-size: 13px; background: none; border: none;
+    color: var(--ink-soft); cursor: pointer; padding: 4px 8px; letter-spacing: 0;
+  }
+  #pager button:hover:not(:disabled) { color: var(--ink); }
+  #pg-label {
+    color: var(--ink); cursor: pointer; padding: 5px 12px 4px;
+    border-bottom: 1px solid var(--rule); white-space: nowrap;
+  }
+  #pg-label:hover { border-bottom-color: var(--ink); }
+  #pager button#btn-random {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: "Space Mono", monospace; font-size: 8px !important; letter-spacing: 0.18em !important;
+    text-transform: uppercase; color: var(--ink-soft);
+    border: 1px solid var(--rule); padding: 5px 9px 4px !important; margin-left: 6px;
+    background: none; cursor: pointer; white-space: nowrap;
+  }
+  #pager button#btn-random:hover { color: var(--ink); border-color: var(--ink-soft); }
+  #pager button#btn-random.active { color: var(--ink); border-color: var(--ink); background: rgba(40, 35, 28, 0.06); }
+  #pager button#btn-random svg { flex: none; opacity: 0.85; }
   .masthead { max-width: 62vw; }
   .overline {
     font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase;
@@ -63,49 +182,14 @@
   .ctl.quiet { border: none; padding: 4px 2px; color: var(--ink-soft); }
   .ctl.quiet:hover { color: var(--ink); }
 
-  /* ---- index bar: museum-drawer labels ---- */
-  #index {
-    order: 3; flex-basis: 100%; pointer-events: auto;
-    margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rule);
-    font-family: "Space Mono", monospace; font-size: 10px;
-    letter-spacing: 0.16em; text-transform: uppercase;
-  }
-  .idx-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
-  .idx-row + .idx-row { margin-top: 7px; }
-  .idx-label { color: var(--ink-soft); width: 64px; flex: none; }
-  .idx-sep { color: var(--rule); }
-  #index button {
-    font: inherit; letter-spacing: inherit; text-transform: inherit;
-    background: none; border: none; padding: 2px 0; cursor: pointer;
-    color: var(--ink-soft); border-bottom: 1px solid transparent;
-    transition: color 0.25s ease, border-color 0.25s ease;
-  }
-  #index button:hover { color: var(--ink); }
-  #index button.on { color: var(--ink); border-bottom-color: var(--ink); }
-  .fam button { font-size: 9.5px; }
-
-  #pager {
-    position: fixed; right: 34px; bottom: 30px; z-index: 5;
-    display: flex; align-items: center; gap: 14px;
-    font-family: "Space Mono", monospace; font-size: 10px;
-    letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-soft);
-  }
-  #pager.hidden { display: none; }
-  #pager button {
-    font: inherit; letter-spacing: inherit; text-transform: inherit;
-    background: none; border: 1px solid var(--rule); color: var(--ink);
-    padding: 5px 11px; cursor: pointer; border-radius: 2px;
-  }
-  #pager button:hover { border-color: var(--ink); }
-
   #hint {
-    position: fixed; left: 34px; bottom: 20px; z-index: 5;
+    position: fixed; left: calc(var(--frame-m2) + 24px); bottom: calc(var(--frame-m2) + 10px); z-index: 5;
     font-style: italic; font-size: 13.5px; color: var(--ink-soft);
-    max-width: 46ch; pointer-events: none; transition: opacity 1.2s ease;
+    max-width: 38ch; pointer-events: none; transition: opacity 1.2s ease;
   }
 
   .card {
-    position: fixed; right: 28px; top: 190px; width: 330px; z-index: 6;
+    position: fixed; right: calc(var(--frame-m2) + 2px); top: calc(var(--frame-m2) + 99px); width: 330px; z-index: 6;
     background: var(--card-bg);
     -webkit-backdrop-filter: blur(14px) saturate(1.15);
     backdrop-filter: blur(14px) saturate(1.15);
@@ -114,7 +198,7 @@
     padding: 20px 22px 18px;
     opacity: 0; transform: translateX(14px); pointer-events: none;
     transition: opacity 0.5s ease, transform 0.5s ease;
-    max-height: calc(100vh - 260px); overflow-y: auto;
+    max-height: calc(100vh - 160px); overflow-y: auto;
   }
   .card.show { opacity: 1; transform: translateX(0); pointer-events: auto; }
   .card .overline { margin-bottom: 8px; }
@@ -156,8 +240,6 @@
     text-transform: uppercase; color: var(--ink-soft); padding-top: 4px;
   }
   .nrow .v { font-style: italic; line-height: 1.35; }
-  .nrow .v.none { color: var(--ink-soft); font-family: "Space Mono", monospace; font-style: normal; font-size: 10.5px; padding-top: 3px; }
-  .elsewhere { font-family: "Space Mono", monospace; font-size: 10px; letter-spacing: 0.1em; color: var(--ink-soft); margin: 2px 0 4px; }
   .nrow .v.alive { text-decoration: underline; text-decoration-color: rgba(40,35,28,0.55); text-underline-offset: 3px; }
   .cardhint { font-size: 12.5px; font-style: italic; color: var(--ink-soft); margin-top: 13px; }
   .redacted { font-family: "Space Mono", monospace; font-size: 26px; margin: 12px 0 8px; }
@@ -182,21 +264,24 @@
     color: var(--ink);
   }
 
+  @media (max-width: 1099px) {
+    #hint { display: none; }
+  }
   @media (max-width: 760px) {
-    header { flex-direction: column; padding: 16px 20px 0; }
+    #chrome { padding: calc(var(--frame-m2) + 12px) calc(var(--frame-m2) + 16px) 0; }
+    header { flex-direction: column; }
     .masthead { max-width: 100%; }
     .controls { flex-direction: row; margin-top: 10px; }
-    .card { left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 46vh; }
+    .card { left: calc(var(--frame-m2) + 10px); right: calc(var(--frame-m2) + 10px); top: auto; bottom: calc(var(--frame-m2) + 10px); width: auto; max-height: 46vh; }
     #hint { display: none; }
-    #index { margin-top: 10px; }
-    .idx-label { width: 100%; }
-    #pager { right: 12px; bottom: 12px; }
+    body.card-open #pager { bottom: calc(46vh + var(--frame-m2) + 22px); }
   }
 </style>
 </head>
 <body>
 <div id="stage"></div>
 
+<div id="chrome">
 <header>
   <div class="masthead">
     <div class="overline">An interactive reading · Werner’s Nomenclature of Colours · 1814</div>
@@ -207,60 +292,41 @@
     <button class="ctl quiet" id="btn-sound">Sound · On</button>
     <button class="ctl primary" id="btn-strip">Strip the names</button>
   </div>
-  <nav id="index" aria-label="Index of plates">
-    <div class="idx-row">
-      <span class="idx-label">Index</span>
-      <button data-view="ten">The Ten Witnesses</button>
-      <button data-view="all">All 110</button>
-      <span class="idx-sep">/</span>
-      <button data-view="kingdom" data-key="animal">Animal</button>
-      <button data-view="kingdom" data-key="vegetable">Vegetable</button>
-      <button data-view="kingdom" data-key="mineral">Mineral</button>
-      <span class="idx-sep">/</span>
-      <button data-view="random">At random</button>
-    </div>
-    <div class="idx-row fam">
-      <span class="idx-label">Families</span>
-      <button data-view="family" data-key="Whites">Whites</button>
-      <button data-view="family" data-key="Greys">Greys</button>
-      <button data-view="family" data-key="Blacks">Blacks</button>
-      <button data-view="family" data-key="Blues">Blues</button>
-      <button data-view="family" data-key="Purples">Purples</button>
-      <button data-view="family" data-key="Greens">Greens</button>
-      <button data-view="family" data-key="Yellows">Yellows</button>
-      <button data-view="family" data-key="Oranges">Oranges</button>
-      <button data-view="family" data-key="Reds">Reds</button>
-      <button data-view="family" data-key="Browns">Browns</button>
-    </div>
-  </nav>
 </header>
-
-<div id="pager" class="hidden">
-  <button id="prev" aria-label="Previous plate">‹</button>
-  <span id="plate-label"></span>
-  <button id="next" aria-label="Next plate">›</button>
+<nav id="index"></nav>
+<div id="ribbon" aria-label="Spectrum ribbon of all 110 colours">
+  <div id="ribbon-cap">110 colours · No. 1 → 110</div>
+  <div id="ribbon-bars"><div id="ribbon-bracket"></div></div>
+  <div id="ribbon-fams"></div>
+  <div id="ribbon-legend">dotted = no witness in the selected kingdom</div>
+</div>
 </div>
 
 <div id="hint">Touch a colour to wake its witness — the gull calls, the crystal turns in the light, the rose unfurls.</div>
 
 <aside class="card" id="card"></aside>
 
+<div id="pager">
+  <button id="pg-prev" aria-label="Previous plate">‹</button>
+  <div id="pg-label">Frontispiece</div>
+  <button id="pg-next" aria-label="Next plate">›</button>
+  <button id="btn-random"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.1"><path d="M1.5 9 L4.5 3 L7.5 9 L10.5 3"/><circle cx="10.5" cy="9" r="1"/></svg><span>Draw at Random</span></button>
+</div>
+
 <div id="veil">
   <div class="veilcard">
-    <div class="overline">110 specimens · ten to a plate · after Werner &amp; Syme</div>
+    <div class="overline">A hundred and ten specimens · after Werner &amp; Syme</div>
     <h2>Every colour remembers</h2>
-    <p>Each swatch in this book was once witnessed by a living thing — a gull’s breast, a sapphire, a jasmine bloom. Thin ink threads run from every colour back to the colours it was mixed from. Open the index to read the plates by kingdom, by family, or at random.</p>
+    <p>Eleven plates of a hundred and ten colours, opened by a frontispiece of the ten character colours. Each swatch was once witnessed by a living thing — a gull’s breast, a sapphire, a jasmine bloom. Where a kingdom has no witness, the colour turns to a dashed ghost and keeps silence.</p>
     <div class="begin">Touch anywhere to begin — sound awakens with your first touch</div>
   </div>
 </div>
-
 
   <!-- VIDEO PLACEHOLDER: unlisted YouTube/Vimeo link will be embedded here and in the README -->
   <aside id="video-placeholder" style="position:fixed;right:12px;bottom:44px;z-index:50;max-width:240px;padding:8px 12px;border:1px dashed currentColor;border-radius:6px;background:rgba(255,255,255,.85);font:12px/1.5 system-ui,sans-serif;opacity:.85">
     <strong>Video — coming soon</strong><br>
     An unlisted demo video (YouTube/Vimeo) will be embedded here.
   </aside>
-<script src="werner-data.js"></script>
 <script src="sketch.js"></script>
 </body>
 </html>

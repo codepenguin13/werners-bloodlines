@@ -5,7 +5,7 @@ An interactive reading of *Werner's Nomenclature of Colours* (1814/1821, comp. A
 ## What is inside
 
 - `site/` — the documentation page (`index.html`, `styles.css`, `script.js`): the main entry point of the published site.
-- `site/visualization/` — the interactive piece (`index.html`, `sketch.js`, `werner-data.js`). Static p5.js; open over HTTP (`cd site && python3 -m http.server`) or visit the GitHub Pages deployment.
+- `site/visualization/` — the interactive piece (`index.html`, `sketch.js`). Static p5.js; open over HTTP (`cd site && python3 -m http.server`) or visit the GitHub Pages deployment.
 - `site/interactive/` — four earlier interactive studies of the same dataset (`1-field-guide`, `2-kinship`, `3-standardizer`, `4-final`). Serve `site/` and open e.g. `/interactive/4-final/`. They load the CSV at `site/interactive/Werner's Nomenclature of Colours - Colors.csv`.
 - `site/media/screenshots/` — screenshots of the piece used by the documentation page. `site/media/` will also hold the evidence-object and build photos when added; photo originals (HEIC) are git-ignored and stay out of this repository.
 - `data/` — canonical copy of the colour dataset (`Werner's Nomenclature of Colours - Colors.csv`).
